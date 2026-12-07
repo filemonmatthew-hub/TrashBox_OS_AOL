@@ -1,0 +1,128 @@
+===== cell 1 =====
+Environment: {
+  "python": "3.13.16",
+  "torch": "2.11.0+cu130",
+  "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "cpu_cores": 2,
+  "device": "cuda",
+  "gpu": "Tesla T4",
+  "vram_gb": 14.56,
+  "cuda": "13.0"
+}
+
+===== cell 11 =====
+Sequential (baseline)             9.97s +-1.38 | alloc     393 MB | GPU delta     402 MB | CPU    93% | OK 3/3
+Threads x3 (no sync)              8.98s +-0.17 | alloc    1090 MB | GPU delta    1077 MB | CPU   163% | OK 3/3
+Threads x3 + Lock                 9.37s +-0.23 | alloc     420 MB | GPU delta     308 MB | CPU   103% | OK 3/3
+Threads x3 + Semaphore(2)         9.40s +-0.13 | alloc     764 MB | GPU delta     685 MB | CPU   138% | OK 3/3
+Queue pool (2 workers)            9.64s +-0.08 | alloc     758 MB | GPU delta     684 MB | CPU   138% | OK 3/3
+Processes x3 (spawn)             21.67s +-1.08 | alloc    1177 MB | GPU delta    1692 MB | CPU   165% | OK 3/3
+
+Task bermasalah: tidak ada -> semua task selesai OK di semua skenario (tidak ada interferensi hasil)
+
+===== cell 13 =====
+(a) Urutan eksekusi PriorityQueue (1 worker):
+   task  priority  pop_order status
+HIGH-4         0          0     OK
+HIGH-5         0          1     OK
+ MID-2         1          2     OK
+ MID-3         1          3     OK
+ LOW-0         2          4     OK
+ LOW-1         2          5     OK
+    Urutan sesuai prioritas: True
+
+(b) 4 proses CPU-bound di 2 core (kontensi=True); nice 15 = prioritas rendah:
+  task  nice_applied  run_time_s  finish_offset_s
+    1             0        6.75            15.82
+    0             0        7.19            16.06
+    2            15       14.09            22.87
+    3            15       13.89            22.99
+
+(c) CUDA stream priority, 2 task bersamaan (3 runs):
+                 task  duration_s  std_s  runs     status
+high-priority stream        4.91   0.03     3 OK; OK; OK
+       normal stream        6.07   0.05     3 OK; OK; OK
+
+===== cell 15 =====
+          task          status  error_flag  degraded  attempts device_used  batch_used  skipped_batches  loss                                note
+       healthy              OK       False     False         1        cuda          32                0 2.382                                    
+ oom_transient RECOVERED_RETRY       False      True         2        cuda          16                0 1.794                CUDA OOM (attempt 1)
+oom_persistent    FALLBACK_CPU       False      True         3         cpu          16                0 2.074                CUDA OOM (attempt 2)
+ corrupt_input   OK_WITH_SKIPS       False      True         1        cuda          32                6 2.494                                    
+   invalid_all  FAILED_INVALID        True     False         1        cuda          32               20   NaN no valid batch (all input rejected)
+
+Task sehat tetap OK walau task lain gagal (isolasi): True
+File korup sintetis -> {'rejected': True, 'message': "UnidentifiedImageError: cannot identify image file '/content/corrupt_demo.jpg'"}
+
+===== cell 17 =====
+--- Batch size sweep (1 task) ---
+  Batch size  Time (s)  Peak allocated (MB)  Reserved after (MB)  Time vs batch 32
+          8      5.80               347.41                408.0              1.82
+         16      3.95               402.53                408.0              1.24
+         32      3.18               523.78                408.0              1.00
+         64      2.86               745.16                408.0              0.90
+        128      3.17              1198.24                408.0              1.00
+
+--- Precision (1 task) ---
+              Config  Batch  Time (s)  Peak allocated (MB)  VRAM vs FP32  Time vs FP32
+               FP32     64      2.84               745.16          1.00          1.00
+         AMP (fp16)     64      1.81               563.08          0.76          0.64
+AMP + channels_last     64      1.39               524.96          0.70          0.49
+
+--- Caching allocator: VRAM reserved setelah task: tanpa empty_cache=716 MB | dengan empty_cache=408 MB
+--- Redundant compute: re-decode tiap epoch = +21.4s/epoch (sequential); training satu epoch dari cache = 1.6s
+
+===== cell 19 =====
+CPU sequential (1 thread/task)             22.34s | CPU load   106% | OK 3/3
+CPU sequential (all cores, intra-op)       22.81s | CPU load   170% | OK 3/3
+CPU multiprocessing (1 thread/proc)        26.58s | CPU load   154% | OK 3/3
+
+===== cell 21 =====
+                               Scenario    Category Device  Time (s)  Time std (s)  Peak allocated (MB)  GPU mem delta peak (MB)  CPU load (% of 1 core)  Mean task latency (s)  Tasks OK  Tasks  Mean startup (s)  Speedup  Latency vs solo
+0                 Sequential (baseline)    baseline   cuda      9.97          1.38               392.66                   402.00                   92.54                   3.32         3      3              0.00     1.00             1.00
+1                  Threads x3 (no sync)  concurrent   cuda      8.98          0.17              1089.98                  1076.67                  162.50                   8.71         3      3              0.00     1.11             2.62
+2                     Threads x3 + Lock  concurrent   cuda      9.37          0.23               420.28                   308.00                  103.07                   3.12         3      3              0.00     1.06             0.94
+3             Threads x3 + Semaphore(2)  concurrent   cuda      9.40          0.13               763.62                   685.33                  137.65                   5.21         3      3              0.00     1.06             1.57
+4                Queue pool (2 workers)  concurrent   cuda      9.64          0.08               758.48                   684.00                  138.24                   5.37         3      3              0.00     1.03             1.62
+5                  Processes x3 (spawn)    parallel   cuda     21.67          1.08              1177.22                  1692.00                  165.32                  11.25         3      3              7.37     0.46             3.38
+6        CPU sequential (1 thread/task)         cpu    cpu     22.34          0.49               148.12                     0.00                  106.43                   7.45         3      3              0.00     1.00             1.00
+7  CPU sequential (all cores, intra-op)         cpu    cpu     22.81          0.52               148.12                     0.00                  170.33                   7.60         3      3              0.00     0.98             1.02
+8   CPU multiprocessing (1 thread/proc)         cpu    cpu     26.58          0.27                 0.00                     0.00                  153.92                  11.75         3      3              8.71     0.84             1.58
+
+=== TEMUAN ===
+- Threads x3 (no sync): 9.0 s vs 10.0 s sequential (speed-up 1.11x); mean task latency is 2.62x the sequential latency; peak allocated 1090 MB vs 393 MB; GPU memory delta (nvidia-smi) 1077 MB vs 402 MB.
+- Threads x3 + Lock: 9.4 s vs 10.0 s sequential (speed-up 1.06x); mean task latency is 0.94x the sequential latency; peak allocated 420 MB vs 393 MB; GPU memory delta (nvidia-smi) 308 MB vs 402 MB.
+- Threads x3 + Semaphore(2): 9.4 s vs 10.0 s sequential (speed-up 1.06x); mean task latency is 1.57x the sequential latency; peak allocated 764 MB vs 393 MB; GPU memory delta (nvidia-smi) 685 MB vs 402 MB.
+- Queue pool (2 workers): 9.6 s vs 10.0 s sequential (speed-up 1.03x); mean task latency is 1.62x the sequential latency; peak allocated 758 MB vs 393 MB; GPU memory delta (nvidia-smi) 684 MB vs 402 MB.
+- Processes x3 (spawn): 21.7 s vs 10.0 s sequential (speed-up 0.46x); mean task latency is 3.38x the sequential latency; peak allocated 1177 MB vs 393 MB; GPU memory delta (nvidia-smi) 1692 MB vs 402 MB.
+- Fastest strategy for the same 3 tasks: Threads x3 (no sync) (9.0 s, 1.11x vs sequential).
+- Lowest peak allocated VRAM: Sequential (baseline) (393 MB).
+- Batch-size sweep (one task): fastest at batch 64 (2.9 s); peak allocated rises from 347 MB (batch 8) to 1198 MB (batch 128).
+- Mixed precision at batch 64: time x0.64, VRAM x0.76 vs FP32; AMP + channels_last: time x0.49, VRAM x0.70.
+- Caching allocator: VRAM still reserved after a task = 716 MB without empty_cache() vs 408 MB with it.
+- I/O: decoding 150 images took 2.58 s sequentially vs 2.55 s with 8 threads (x1.01); re-reading files already in the OS page cache took 2.05 s. Re-decoding the subset every epoch (measured directly) would add ~21.4 s/epoch versus 1.6 s of training per epoch from the cache.
+- CPU (2 cores): multiprocessing speed-up 0.84x and intra-op threading 0.98x versus 1-thread sequential (22.3 s).
+- PriorityQueue executed tasks in priority order (HIGH -> MID -> LOW): True.
+- nice: mean finish time of nice=0 processes 15.9 s vs nice=15 processes 22.9 s (CPU contention present).
+- CUDA stream priority (best effort): high-priority stream 4.91s; normal stream 6.07s
+- Failure handling: healthy=OK, oom_transient=RECOVERED_RETRY, oom_persistent=FALLBACK_CPU, corrupt_input=OK_WITH_SKIPS, invalid_all=FAILED_INVALID; healthy task unaffected: True.
+- Corrupt file test: rejected=True (UnidentifiedImageError: cannot identify image file '/content/corrupt_demo.jpg'); 0 corrupt file(s) skipped while building the dataset.
+
+===== cell 25 =====
+=== FINAL RUNTIME AUDIT ===
+[OK] CUDA tersedia: True
+[OK] GPU terdeteksi: True
+[OK] GPU T4 (jika diwajibkan konfigurasi lab): True
+[OK] Semua skenario GPU utama tersedia: True
+[OK] Jumlah task selesai sesuai target: True
+[OK] Benchmark diulang minimal 3 kali: True
+[OK] Startup overhead multiprocessing tercatat: True
+[OK] Execution time finite dan positif: True
+[OK] Peak allocated VRAM valid: True
+[OK] nvidia-smi sampling menghasilkan data: True
+[OK] PriorityQueue benar: True
+[OK] Task sehat tetap berhasil: True
+[OK] File korup ditolak: True
+[OK] Optimasi batch size terukur: True
+[OK] Optimasi precision terukur: True
+\nSemua pemeriksaan otomatis lulus. Tetap tinjau interpretasi hasil dan keterbatasan pengukuran.

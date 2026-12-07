@@ -1,0 +1,10 @@
+Scenario,Category,Device,Time (s),Time std (s),Peak allocated (MB),GPU mem delta peak (MB),CPU load (% of 1 core),Mean task latency (s),Tasks OK,Tasks,Mean startup (s),Speedup,Latency vs solo
+Sequential (baseline),baseline,cuda,9.97,1.38,392.66,402.00,92.54,3.32,3,3,0.00,1.00,1.00
+Threads x3 (no sync),concurrent,cuda,8.98,0.17,1089.98,1076.67,162.50,8.71,3,3,0.00,1.11,2.62
+Threads x3 + Lock,concurrent,cuda,9.37,0.23,420.28,308.00,103.07,3.12,3,3,0.00,1.06,0.94
+Threads x3 + Semaphore(2),concurrent,cuda,9.40,0.13,763.62,685.33,137.65,5.21,3,3,0.00,1.06,1.57
+Queue pool (2 workers),concurrent,cuda,9.64,0.08,758.48,684.00,138.24,5.37,3,3,0.00,1.03,1.62
+Processes x3 (spawn),parallel,cuda,21.67,1.08,1177.22,1692.00,165.32,11.25,3,3,7.37,0.46,3.38
+CPU sequential (1 thread/task),cpu,cpu,22.34,0.49,148.12,0.00,106.43,7.45,3,3,0.00,1.00,1.00
+"CPU sequential (all cores, intra-op)",cpu,cpu,22.81,0.52,148.12,0.00,170.33,7.60,3,3,0.00,0.98,1.02
+CPU multiprocessing (1 thread/proc),cpu,cpu,26.58,0.27,0.00,0.00,153.92,11.75,3,3,8.71,0.84,1.58
